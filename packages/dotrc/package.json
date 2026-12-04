@@ -40,9 +40,9 @@
   "devDependencies": {
     "dotrc-sdk": "workspace:*",
     "fake-indexeddb": "^6.0.0",
-    "tsup": "^8.4.0",
-    "typescript": "^5.7.0",
-    "vitest": "^3.0.0"
+    "tsup": "^9.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   },
   "sideEffects": false,
   "license": "AGPL-3.0-only"
