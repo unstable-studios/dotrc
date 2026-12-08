@@ -75,9 +75,10 @@ jobs:
             target/release/dotrc-server#dotrc-server-linux-x86_64
 
       # Publish @unstable-studios/dotrc to GitHub Package Registry
+      # Reads the version from "packageManager" in package.json, as CI does.
       - name: Install pnpm
         if: ${{ needs.release-please.outputs.release_created && contains(needs.release-please.outputs.paths_released, 'packages/dotrc') }}
-        run: npm install -g pnpm
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
         if: ${{ needs.release-please.outputs.release_created && contains(needs.release-please.outputs.paths_released, 'packages/dotrc') }}

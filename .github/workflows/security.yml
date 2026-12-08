@@ -27,8 +27,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      # Reads the version from "packageManager" in package.json.
       - name: Install pnpm
-        run: npm install -g pnpm
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
