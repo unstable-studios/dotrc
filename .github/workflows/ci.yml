@@ -4,9 +4,25 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    # edited: the PR title is the squash commit's message, so commitlint has
+    # to see a retitled PR, and ci-gate has to report on the same run.
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
 
 jobs:
+  # Release PRs also get the release check (manifest, title, CHANGELOG). The
+  # rest still runs on them: release-please bumps Cargo.toml and package.json
+  # versions, which the builds read. A release PR is one the release app opened
+  # from its own branch in this repo.
+  release-check:
+    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository)
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: unstable-studios/.github/.github/workflows/release-pr-check.yml@main
+
   rust:
     name: Rust (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -47,8 +63,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      # Reads the version from "packageManager" in package.json.
       - name: Install pnpm
-        run: npm install -g pnpm
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -95,3 +112,137 @@ jobs:
 
       - name: Build web
         run: pnpm --filter dotrc-web run build
+
+  # Was lint.yml.
+  rust-lint:
+    name: Rust Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache cargo build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  typescript-lint:
+    name: TypeScript Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      # Reads the version from "packageManager" in package.json.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm --filter dotrc-worker run typecheck
+
+  # Was validate-commits.yml.
+  commitlint:
+    name: commitlint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # trims trailing spaces from the PR title
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+
+      - name: Install commitlint
+        run: npm install -D @commitlint/cli @commitlint/config-conventional
+
+      - name: Print versions
+        run: |
+          git --version
+          node --version
+          npm --version
+          npx commitlint --version
+
+      - name: Validate current commit (push)
+        if: github.event_name == 'push'
+        run: npx commitlint --last --verbose
+
+      - name: Auto-fix PR title trailing spaces
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          TRIMMED=$(printf '%s' "$TITLE" | sed 's/[[:space:]]*$//')
+          if [ "$TITLE" != "$TRIMMED" ]; then
+            echo "Trimming trailing spaces from PR title"
+            gh pr edit "$PR_NUMBER" --title "$TRIMMED"
+          fi
+
+      - name: Validate PR title
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$TITLE" | sed 's/[[:space:]]*$//' | npx commitlint --verbose
+
+      - name: Validate PR commits (range)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npx commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
+
+  # The check the "CI gate" ruleset requires. It runs on every PR and passes
+  # when the Rust and TypeScript builds and tests, both lints and commitlint
+  # passed and, on a release PR, the release check passed too. A skipped or
+  # cancelled job counts as a failure, except release-check skipped on a PR
+  # that isn't a release PR. Left out: security.yml's audits (they also run
+  # daily and fail on advisories published upstream, unrelated to the PR) and
+  # the release publish.
+  ci-gate:
+    if: always()
+    needs: [release-check, rust, typescript, rust-lint, typescript-lint, commitlint]
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "rust=$RUST typescript=$TS rust-lint=$RUST_LINT typescript-lint=$TS_LINT commitlint=$COMMITLINT release-check=$RELEASE_CHECK release-pr=$IS_RELEASE_PR"
+          for r in "$RUST" "$TS" "$RUST_LINT" "$TS_LINT" "$COMMITLINT"; do
+            [ "$r" = "success" ] || { echo "::error::CI gate failed"; exit 1; }
+          done
+          if [ "$RELEASE_CHECK" = "success" ]; then exit 0; fi
+          if [ "$IS_RELEASE_PR" != "true" ] && [ "$RELEASE_CHECK" = "skipped" ]; then exit 0; fi
+          echo "::error::CI gate failed: release check"
+          exit 1
+        env:
+          RELEASE_CHECK: ${{ needs.release-check.result }}
+          RUST: ${{ needs.rust.result }}
+          TS: ${{ needs.typescript.result }}
+          RUST_LINT: ${{ needs.rust-lint.result }}
+          TS_LINT: ${{ needs.typescript-lint.result }}
+          COMMITLINT: ${{ needs.commitlint.result }}
+          IS_RELEASE_PR: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'release-please--') && github.event.pull_request.user.login == 'unstable-studios-release[bot]' && github.event.pull_request.head.repo.full_name == github.repository) }}

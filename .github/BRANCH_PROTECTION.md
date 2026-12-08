@@ -7,14 +7,13 @@ To enforce code quality and release discipline, configure these branch protectio
 1. Go to **Settings** → **Branches** → **Branch protection rules** → **Add rule** for `main`
 2. Enable:
    - ✅ **Require status checks to pass before merging**
-     - CI (Rust matrix; shows as multiple contexts under "CI")
-     - Conventional Commits Validation (PR title and commits)
+     - `ci-gate` from `ci.yml`: it passes only when the Rust matrix, TypeScript, both lints and commitlint (PR title and commits) passed, and on a release PR the release check too
      - Note: Release Please is automated on push to `main` and is not a PR status check
    - ✅ **Require branches to be up to date before merging**
    - ✅ **Require pull request reviews before merging** (optional, 1 approval recommended)
    - ✅ **Require conversation resolution before merging**
 
-- ✅ **Require status checks to pass** (select: `CI`, `Conventional Commits Validation`)
+- ✅ **Require status checks to pass** (select: `ci-gate`)
 - ✅ **Require code reviews from code owners** (if using CODEOWNERS)
 - ✅ **Allow auto-merge** (optional, for convenience)
 
