@@ -2,5 +2,17 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "local>unstable-studios/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "Leave engines ranges alone while they allow the new version",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchDepTypes": [
+        "engines"
+      ],
+      "rangeStrategy": "replace"
+    }
   ]
 }
