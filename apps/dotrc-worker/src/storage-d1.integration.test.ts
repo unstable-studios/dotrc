@@ -34,9 +34,25 @@ let storage: D1DotStorage;
 
 beforeAll(async () => {
   mf = new Miniflare({
-    modules: true,
-    script: "export default { fetch() { return new Response('ok') } }",
-    d1Databases: ["DB"],
+    workers: [
+      {
+        config: {
+          name: "test",
+          compatibilityDate: "2025-12-20",
+          manifest: {
+            mainModule: "index.js",
+            modules: {
+              "index.js": {
+                type: "esm",
+                contents:
+                  "export default { fetch() { return new Response('ok') } }",
+              },
+            },
+          },
+          env: { DB: { type: "d1" } },
+        },
+      },
+    ],
   });
   const db = await mf.getD1Database("DB");
   await applyMigration(db, "0001_initial_schema.sql");

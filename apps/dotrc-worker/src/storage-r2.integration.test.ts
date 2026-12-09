@@ -8,9 +8,25 @@ let r2Storage: R2AttachmentStorage;
 
 beforeAll(async () => {
   mf = new Miniflare({
-    modules: true,
-    script: "export default { fetch() { return new Response('ok') } }",
-    r2Buckets: ["ATTACHMENTS"],
+    workers: [
+      {
+        config: {
+          name: "test",
+          compatibilityDate: "2025-12-20",
+          manifest: {
+            mainModule: "index.js",
+            modules: {
+              "index.js": {
+                type: "esm",
+                contents:
+                  "export default { fetch() { return new Response('ok') } }",
+              },
+            },
+          },
+          env: { ATTACHMENTS: { type: "r2" } },
+        },
+      },
+    ],
   });
   const bucket = await mf.getR2Bucket("ATTACHMENTS");
   r2Storage = new R2AttachmentStorage(bucket as unknown as R2Bucket);

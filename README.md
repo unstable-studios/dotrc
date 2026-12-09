@@ -79,7 +79,7 @@ Pick a lane; install only what you need.
 
 - Everything above
 - Node.js 24+ (repo ships .nvmrc with 24 for convenience)
-- pnpm (repo uses `packageManager: pnpm@9.x`)
+- pnpm (repo uses `packageManager: pnpm@12.x`)
 
 ## Bootstrap
 
