@@ -13,6 +13,19 @@
         "engines"
       ],
       "rangeStrategy": "replace"
+    },
+    {
+      "description": "TypeScript 7 has no compiler API, which tsup needs for dts builds; give it its own PR",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "typescript (major)"
     }
   ]
 }
